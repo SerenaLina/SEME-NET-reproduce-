@@ -1,0 +1,19 @@
+# local data, generated datasets, experiments and caches
+raw_data/
+data/
+data_manifest/
+result/
+runs/
+Checkpoint/*.pth
+Checkpoint/**/*.pth
+__pycache__/
+model/__pycache__/
+.idea/
+*.mat
+*.h5
+*.tgz
+*.zip
+*.pdf
+paper_extract.txt
+rs-fusion-datasets/
+HSI-MSI-Image-Fusion/

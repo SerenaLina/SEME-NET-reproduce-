@@ -30,9 +30,9 @@ dataset = houston_dataset(opt, HR_HSI, HR_MSI, istrain=False)
 
 loader_train = tud.DataLoader(dataset, batch_size=opt.batch_size)
 
-model = torch.load(r".\Checkpoint\r32\houston\model_best.pth")
+model = torch.load(r".\Checkpoint\r32\houston\model_best.pth", weights_only=False, map_location='cpu')
 model = model.eval()
-model = model.cuda()
+model = model.cuda() if torch.cuda.is_available() else model
 
 
 psnr_total = 0
@@ -44,7 +44,8 @@ k = 0
 for j, (LR, RGB, HR) in enumerate(loader_train):
     print(LR.shape, RGB.shape, HR.shape)
     with torch.no_grad():
-        out = model(LR.cuda(),RGB.cuda())
+        device = next(model.parameters()).device
+        out = model(LR.to(device),RGB.to(device))
         result = out
 
     k = k + 1

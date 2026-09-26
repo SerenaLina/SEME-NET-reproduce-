@@ -212,7 +212,7 @@ class edgeConv(nn.Module):
 
                 batch_edge.append(edge)
         batch_edge = np.array(batch_edge)
-        device = torch.device("cuda:0")
+        device = input.device
         batch_edge = torch.tensor(batch_edge).float()
         batch_edge = batch_edge.to(device)
         batch_edge = batch_edge.unsqueeze(1)
