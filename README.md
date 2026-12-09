@@ -1,61 +1,108 @@
 # SEMF-Net reproduction
 
-This repository contains a reproducible implementation and an approximate data-generation protocol for the SEMF-Net HSI/MSI fusion paper. The public repository intentionally does not contain raw datasets or checkpoints. Keep those files outside Git or provide them through a Kaggle Dataset/private artifact.
+A reproducible implementation of the SEMF-Net hyperspectral/multispectral
+image fusion paper, together with an approximate data-generation protocol and a
+training/evaluation pipeline.
 
-## What is included
+## Overview
 
-- `prepare_simulated_data.py`: builds HR-HSI/LR-HSI/HR-MSI triples from local raw files.
-- `simulated_dataset.py`: HDF5 dataset loader.
-- `train_paper.py`: paper-style Harvard/Houston/PaviaU training entry point.
-- `TRAINING_GUIDE.md`: parameters, resume, AMP and validation instructions.
-- `reproduction_preflight.py`: read-only data and forward checks.
+The network fuses a low-resolution hyperspectral image (LR-HSI) with a
+high-resolution multispectral image (HR-MSI) to reconstruct a high-resolution
+hyperspectral cube. The repository contains:
 
-The generated SRFs are explicitly approximate because the paper does not publish the Nikon D700, WorldView-2 and IKONOS-2 response matrices. The generated results must be reported as an approximate reproduction, not as the paper's original numeric benchmark.
+| Path | Purpose |
+|---|---|
+| `method.py` | SEMF-Net model used by the training scripts |
+| `Models.py` | building blocks (SEME, PTNFormer, DSA, SEE, DAIF) |
+| `model/transformer.py` | transformer components |
+| `prepare_simulated_data.py` | builds HR-HSI / LR-HSI / HR-MSI triples |
+| `simulated_dataset.py` | HDF5 dataset loader |
+| `train_paper.py` | paper-style training entry point |
+| `reproduction_preflight.py` | read-only data and forward-pass checks |
+| `final_compare.py` | compares the model with bicubic and PCA baselines |
+| `final_benchmark.py` | fixed-protocol benchmark and ablations |
+| `data_simulation_notes.md` | data layout and approximation notes |
+| `TRAINING_GUIDE.md` | parameters, resume, AMP and validation details |
 
-## Kaggle workflow
+The generated spectral response functions are approximate: the paper does not
+publish the Nikon D700, WorldView-2 and IKONOS-2 response matrices. Results
+from this repository must be reported as an approximate reproduction, not as
+the paper's original numbers.
 
-1. Create a Kaggle Dataset containing the raw files under `raw_data/organized/` with the same layout documented in `data_simulation_notes.md`.
-2. Create a Kaggle Notebook with GPU enabled (P100/T4). Clone this repository:
-
-```python
-!git clone https://github.com/SerenaLina/SEME-NET-reproduce-.git /kaggle/working/SEME-NET-reproduce-
-%cd /kaggle/working/SEME-NET-reproduce-
-!pip install -r requirements.txt -q
-```
-
-3. Attach the raw-data Kaggle Dataset. Copy it into the expected path, adjusting the dataset mount name:
-
-```python
-!mkdir -p raw_data/organized
-!cp -r /kaggle/input/<your-dataset-name>/organized/* raw_data/organized/
-!python prepare_simulated_data.py
-!python reproduction_preflight.py
-```
-
-4. Run a smoke check before training:
-
-```python
-!python train_paper.py --dataset harvard --out runs/harvard_smoke --check-only
-```
-
-5. Start training. Keep each dataset in a separate output directory:
-
-```python
-!python -u train_paper.py --dataset harvard --out runs/harvard_s1 --epochs 3000 --samples 800 --batch-size 4 --seed 1 --device cuda --amp
-```
-
-For Houston and PaviaU replace `--dataset` and the output directory. Start with batch size 2 or 4 on an 8 GB GPU. `last.pt`, `best.pt`, `config.json`, `split.json` and `epochs.csv` are written to the run directory.
-
-6. Persist the run as a Kaggle output or Dataset. To push small metadata/logs back to GitHub, copy only those files to a local clone, then:
+## Install
 
 ```bash
-git add runs/<run>/config.json runs/<run>/split.json runs/<run>/epochs.csv
-git commit -m "Add <dataset> training log"
-git push origin main
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-Do not push raw data, HDF5 files or `.pth` checkpoints to ordinary GitHub. Use a Kaggle Dataset, Git LFS, or a release artifact for those files.
+## Data layout
 
-## Limitations
+Place the raw files under `raw_data/organized/` using the layout described in
+`data_simulation_notes.md`, then generate the simulated dataset:
 
-The supplied Houston raw file is not the complete paper HIF scene; PaviaU has 102 bands in the available file; WV3 needs a separate 4×/8-band network path and its full 9000-pair training set is unavailable. These limitations are recorded in `data_simulation_notes.md` and the generated manifest.
+```bash
+python prepare_simulated_data.py
+```
+
+The generated cubes are written below `simulated_v1/` and are intentionally not
+tracked by Git.
+
+## Quick start
+
+Check that the data and a forward pass are usable:
+
+```bash
+python reproduction_preflight.py
+python train_paper.py --dataset harvard --out runs/harvard_smoke --check-only
+```
+
+Start a small training run:
+
+```bash
+python train_paper.py --dataset harvard --out runs/harvard_smoke \
+  --epochs 2 --samples 32 --batch-size 2 --device cuda
+```
+
+Run a paper-scale configuration:
+
+```bash
+python train_paper.py --dataset harvard --out runs/harvard_s1 \
+  --epochs 3000 --samples 800 --batch-size 32 --seed 1 --device cuda --amp
+```
+
+Use `--dataset houston` or `--dataset paviau` for the other scenes. Each run
+writes `config.json`, `split.json`, `epochs.csv`, `last.pt` and `best.pt` to its
+output directory.
+
+Resume from the last complete epoch:
+
+```bash
+python train_paper.py --dataset harvard --out runs/harvard_s1 \
+  --resume runs/harvard_s1/last.pt \
+  --epochs 3000 --samples 800 --batch-size 32 --seed 1 --device cuda
+```
+
+## Evaluation
+
+`final_compare.py` evaluates the trained model and the interpolation baselines
+on a fixed Houston scene. `final_benchmark.py` runs the fixed-protocol
+comparison and the lightweight CNN ablations. Both scripts expect the data and
+checkpoints to be present locally; see `TRAINING_GUIDE.md` for the expected
+files and metric definitions.
+
+The older `evaluate_houston_synthetic.py` follows an earlier data and
+checkpoint protocol and is not compatible with new runs.
+
+## Status
+
+The repository contains the full implementation, data-generation code and
+training/evaluation entry points. It does not ship the paper's raw datasets,
+the full training logs, or a claim of reproducing the paper's metrics. The
+supplied Houston file is not the complete paper HIF scene, PaviaU has 102
+bands in the available file, and the WV3 network path is not implemented.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
